@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   MoreVertical,
   Wallet,
+  KeyRound,
 } from "lucide-react";
 
 interface User {
@@ -29,7 +30,11 @@ const KYC_BADGES: Record<string, string> = {
   REJECTED: "badge-red",
 };
 
-type BalanceAction = "CREDIT" | "DEBIT" | "EARNINGS";
+type BalanceAction =
+  | "CREDIT"
+  | "DEBIT"
+  | "EARNINGS_CREDIT"
+  | "EARNINGS_DEBIT";
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -52,6 +57,12 @@ export default function AdminUsersPage() {
   const [balanceReason, setBalanceReason] = useState("");
   const [adjustingBalance, setAdjustingBalance] = useState(false);
   const [balanceError, setBalanceError] = useState("");
+
+  const [showPasswordModal, setShowPasswordModal] = useState<User | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
 
   useEffect(() => {
     load();
@@ -120,10 +131,11 @@ export default function AdminUsersPage() {
     setBalanceError("");
     setAdjustingBalance(true);
     const res =
-      balanceType === "EARNINGS"
+      balanceType.startsWith("EARNINGS_")
         ? await apiPostAdmin(`/admin/users/${showBalanceModal.id}/earnings`, {
             asset: balanceAsset,
             amount: Number(balanceAmount),
+            type: balanceType === "EARNINGS_CREDIT" ? "CREDIT" : "DEBIT",
             reason: balanceReason || undefined,
           })
         : await apiPostAdmin(`/admin/users/${showBalanceModal.id}/balance`, {
@@ -139,13 +151,45 @@ export default function AdminUsersPage() {
       setBalanceAmount("");
       setBalanceReason("");
       alert(
-        balanceType === "EARNINGS"
-          ? `Successfully added ${balanceAmount} ${balanceAsset} to user earnings`
+        balanceType.startsWith("EARNINGS_")
+          ? `Successfully ${balanceType === "EARNINGS_CREDIT" ? "credited" : "debited"} ${balanceAmount} ${balanceAsset} in user earnings`
           : `Successfully ${balanceType === "CREDIT" ? "credited" : "debited"} ${balanceAmount} ${balanceAsset}`,
       );
     } else {
       const b = await res.json().catch(() => ({}));
       setBalanceError(b.error || "Failed to adjust balance");
+    }
+  }
+
+  async function handleResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!showPasswordModal) return;
+    setPasswordError("");
+
+    if (newPassword.length < 8) {
+      setPasswordError("Password must be at least 8 characters");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("Passwords do not match");
+      return;
+    }
+
+    setResettingPassword(true);
+    const res = await apiPostAdmin(
+      `/admin/users/${showPasswordModal.id}/reset-password`,
+      { password: newPassword },
+    );
+    setResettingPassword(false);
+
+    if (res.ok) {
+      setShowPasswordModal(null);
+      setNewPassword("");
+      setConfirmPassword("");
+      alert("Password reset successfully");
+    } else {
+      const body = await res.json().catch(() => ({}));
+      setPasswordError(body.error || "Failed to reset password");
     }
   }
 
@@ -273,6 +317,19 @@ export default function AdminUsersPage() {
                           <Mail size={16} />
                         </button>
 
+                        <button
+                          onClick={() => {
+                            setPasswordError("");
+                            setNewPassword("");
+                            setConfirmPassword("");
+                            setShowPasswordModal(u);
+                          }}
+                          className="p-1.5 rounded-lg hover:bg-white/10 text-amber-400 transition-all"
+                          title="Reset password"
+                        >
+                          <KeyRound size={16} />
+                        </button>
+
                         {u.isBanned ? (
                           <button
                             onClick={() => handleAction(u.id, "UNBAN")}
@@ -384,6 +441,75 @@ export default function AdminUsersPage() {
           </div>
         </div>
       )}
+      {showPasswordModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="glass w-full max-w-lg p-6 space-y-4 animate-in fade-in zoom-in duration-200">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-lg font-bold text-white truncate">
+                Reset password: {showPasswordModal.email}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(null)}
+                className="text-gray-500 hover:text-white"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+            {passwordError && (
+              <p className="alert-red text-sm">{passwordError}</p>
+            )}
+            <form onSubmit={handleResetPassword} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-widest mb-2 text-gray-400">
+                  New password
+                </label>
+                <input
+                  type="password"
+                  minLength={8}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="input-dark w-full px-3 py-2 text-sm outline-none"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-widest mb-2 text-gray-400">
+                  Confirm password
+                </label>
+                <input
+                  type="password"
+                  minLength={8}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="input-dark w-full px-3 py-2 text-sm outline-none"
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordModal(null)}
+                  className="btn-outline px-4 py-2 text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  disabled={resettingPassword}
+                  className="btn-primary px-6 py-2 text-sm"
+                >
+                  {resettingPassword ? "Resetting..." : "Reset Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
       {/* Balance Modal */}
       {showBalanceModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
@@ -417,7 +543,8 @@ export default function AdminUsersPage() {
                   >
                     <option value="CREDIT">Fund (Credit)</option>
                     <option value="DEBIT">Debit</option>
-                    <option value="EARNINGS">Add Earnings</option>
+                    <option value="EARNINGS_CREDIT">Credit Earnings</option>
+                    <option value="EARNINGS_DEBIT">Debit Earnings</option>
                   </select>
                 </div>
                 <div>
@@ -441,16 +568,16 @@ export default function AdminUsersPage() {
                 <input
                   type="number"
                   step="any"
-                  min="0"
+                  min="0.00000001"
                   value={balanceAmount}
                   onChange={(e) => setBalanceAmount(e.target.value)}
                   className="input-dark w-full px-3 py-2 text-sm font-mono outline-none"
                   placeholder="0.00000000"
                   required
                 />
-                {balanceType === "EARNINGS" && (
+                {balanceType.startsWith("EARNINGS_") && (
                   <p className="mt-2 text-xs text-gray-500">
-                    Earnings are added to the user&apos;s latest active stake for
+                    Earnings adjustments apply to the user&apos;s active stakes for
                     the selected asset.
                   </p>
                 )}
@@ -484,7 +611,9 @@ export default function AdminUsersPage() {
                       ? "Fund Account"
                       : balanceType === "DEBIT"
                         ? "Debit Account"
-                        : "Add Earnings"}
+                        : balanceType === "EARNINGS_CREDIT"
+                          ? "Credit Earnings"
+                          : "Debit Earnings"}
                 </button>
               </div>
             </form>
