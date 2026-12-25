@@ -1,3 +1,4 @@
+import { deleteCookie } from "./cookies";
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -26,7 +27,7 @@ async function apiWithAuth(
   options: RequestInit = {},
 ) {
   const token = getAuthToken(mode);
-  return fetch(`${API_URL}${path}`, {
+  const response = await fetch(`${API_URL}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -34,6 +35,13 @@ async function apiWithAuth(
       ...options.headers,
     },
   });
+  if (mode === "admin" && response.status === 401 && typeof window !== "undefined" && token === getAdminToken()) {
+    localStorage.removeItem("admin_token");
+    localStorage.removeItem("admin_user");
+    deleteCookie("admin_token");
+    window.location.replace("/admin/login");
+  }
+  return response;
 }
 
 export async function api(path: string, options: RequestInit = {}) {

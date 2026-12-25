@@ -11,6 +11,7 @@ import {
   ArrowDownToLine,
   Users,
   BarChart2,
+  History,
   Wallet,
   LogOut,
   Menu,
@@ -32,6 +33,7 @@ const navItems = [
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/support", label: "Support", icon: MessageSquare },
   { href: "/admin/reports", label: "Reports", icon: BarChart2 },
+  { href: "/admin/audit-logs", label: "Audit Logs", icon: History },
   { href: "/admin/wallets", label: "Wallets", icon: Wallet },
 ];
 

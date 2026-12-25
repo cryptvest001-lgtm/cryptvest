@@ -11,6 +11,7 @@ export default function AdminLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -18,8 +19,13 @@ export default function AdminLoginPage() {
     e.preventDefault();
     setError("");
     setLoading(true);
-    const res = await apiPostPublic("/admin/auth/login", { email, password });
+    const res = await apiPostPublic("/admin/auth/login", { email, password, code }).catch(() => null);
     setLoading(false);
+    setCode("");
+    if (!res) {
+      setError("Unable to contact the API. Please try again.");
+      return;
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       setError(body.error || "Admin login failed");
@@ -28,7 +34,7 @@ export default function AdminLoginPage() {
     const { token, user } = await res.json();
     localStorage.setItem("admin_token", token);
     localStorage.setItem("admin_user", JSON.stringify(user));
-    setCookie("admin_token", token);
+    setCookie("admin_token", "signed-in", 1 / 24);
     router.push("/admin/kyc");
   }
 
@@ -127,6 +133,21 @@ export default function AdminLoginPage() {
                 required
               />
             </div>
+            <label className="block text-sm text-white/80">
+              Authenticator code
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                className="input-dark mt-2 w-full px-4 py-3 text-sm tracking-widest outline-none"
+                placeholder="000000"
+                required
+              />
+            </label>
             <button
               type="submit"
               disabled={loading}
